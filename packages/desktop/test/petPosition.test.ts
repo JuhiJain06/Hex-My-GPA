@@ -4,6 +4,9 @@ import {
 } from '../src/main/petPosition';
 import { PET_FOOT_GAP, PET_H, PET_MENU_W, PET_W, PET_WIN_H, PET_WIN_W } from '../src/shared/layout';
 
+/** The room the window reserves above the pet box (for the menu): the box can't go higher than this below the top. */
+const TOP = PET_WIN_H - PET_H;
+
 const size = { width: PET_W, height: PET_H };
 const primary = { x: 0, y: 0, width: 1920, height: 1040 }; // taskbar at the bottom (1080 - 40)
 const right = { x: 1920, y: 0, width: 1280, height: 984 };
@@ -33,17 +36,17 @@ describe('defaultPetPos', () => {
 describe('clampPetPos', () => {
   const displays = [primary, right];
   test('a position fully on a display is kept', () => {
-    expect(clampPetPos({ x: 100, y: 200 }, displays, size)).toEqual({ x: 100, y: 200 });
-    expect(clampPetPos({ x: 2000, y: 100 }, displays, size)).toEqual({ x: 2000, y: 100 });
+    expect(clampPetPos({ x: 100, y: 300 }, displays, size)).toEqual({ x: 100, y: 300 });
+    expect(clampPetPos({ x: 2000, y: 300 }, displays, size)).toEqual({ x: 2000, y: 300 });
   });
   test('dragged past an edge: pulled back fully on screen', () => {
-    expect(clampPetPos({ x: -500, y: -40 }, displays, size)).toEqual({ x: 0, y: 0 });
+    expect(clampPetPos({ x: -500, y: -40 }, displays, size)).toEqual({ x: 0, y: TOP });
     expect(clampPetPos({ x: 100, y: 1200 }, displays, size)).toEqual({ x: 100, y: 1040 - PET_H });
   });
   test('straddling two displays: clamped onto the display holding its center', () => {
     // Center just right of the seam (1920): onto the right display; just left of it: onto the primary.
-    expect(clampPetPos({ x: 1920 - PET_W / 2 + 20, y: 100 }, displays, size)).toEqual({ x: 1920, y: 100 });
-    expect(clampPetPos({ x: 1920 - PET_W / 2 - 20, y: 100 }, displays, size)).toEqual({ x: 1920 - PET_W, y: 100 });
+    expect(clampPetPos({ x: 1920 - PET_W / 2 + 20, y: 300 }, displays, size)).toEqual({ x: 1920, y: 300 });
+    expect(clampPetPos({ x: 1920 - PET_W / 2 - 20, y: 300 }, displays, size)).toEqual({ x: 1920 - PET_W, y: 300 });
   });
   test('in a gap below the shorter display: goes to the nearest display', () => {
     const p = clampPetPos({ x: 2500, y: 1000 }, displays, size);
@@ -51,6 +54,24 @@ describe('clampPetPos', () => {
   });
   test('a removed display: lands on the remaining one', () => {
     expect(clampPetPos({ x: 2500, y: 300 }, [primary], size)).toEqual({ x: 1920 - PET_W, y: 300 });
+  });
+  test('near the top: the box stays low enough that the whole window (and so the menu) is inside the work area', () => {
+    expect(TOP).toBe(210);
+    for (const y of [0, 100, TOP - 1]) {
+      const p = clampPetPos({ x: 500, y }, displays, size);
+      expect(p).toEqual({ x: 500, y: TOP });
+      expect(windowRectFor(p).y).toBe(0);
+    }
+    expect(clampPetPos({ x: 500, y: TOP + 1 }, displays, size)).toEqual({ x: 500, y: TOP + 1 });
+  });
+  test('a top taskbar: the window top stays below it', () => {
+    const topBar = { x: 0, y: 40, width: 1920, height: 1040 };
+    const p = clampPetPos({ x: 500, y: 45 }, [topBar], size);
+    expect(windowRectFor(p).y).toBe(40);
+  });
+  test('horizontally only the box is kept on screen: the window margins may hang off the sides', () => {
+    expect(windowRectFor(clampPetPos({ x: -500, y: 500 }, [primary], size)).x).toBe(-PET_MENU_W);
+    expect(windowRectFor(clampPetPos({ x: 5000, y: 500 }, [primary], size)).x).toBe(1920 - PET_W - PET_MENU_W);
   });
   test('no displays: returned unchanged', () => {
     expect(clampPetPos({ x: 5, y: 6 }, [], size)).toEqual({ x: 5, y: 6 });
@@ -65,6 +86,12 @@ describe('restorePetPos', () => {
   test('saved on a display that is still there: kept (clamped)', () => {
     expect(restorePetPos({ x: 2100, y: 300, displayId: 2 }, ds, 1, size)).toEqual({ x: 2100, y: 300 });
     expect(restorePetPos({ x: 2100, y: 5000, displayId: 2 }, ds, 1, size)).toEqual({ x: 2100, y: 984 - PET_H });
+  });
+  test('saved too near the top (an older version allowed it): moved down so the menu fits', () => {
+    expect(restorePetPos({ x: 2100, y: 0, displayId: 2 }, ds, 1, size)).toEqual({ x: 2100, y: TOP });
+  });
+  test('the default spot keeps the whole window inside the work area', () => {
+    expect(windowRectFor(restorePetPos(null, ds, 1, size)).y).toBeGreaterThanOrEqual(0);
   });
   test('saved on a display that is gone: the default spot on the primary display', () => {
     expect(restorePetPos({ x: 2100, y: 300, displayId: 9 }, ds, 1, size)).toEqual(defaultPetPos(primary, size));

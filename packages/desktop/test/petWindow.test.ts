@@ -176,4 +176,37 @@ describe('the user moving the pet still moves the window (same size)', () => {
     h.screenOn.get('display-metrics-changed')!();
     expect(win.setBounds).toHaveBeenCalledWith(windowRectFor({ x: 1280 - PET_W, y: 680 - PET_H }));
   });
+  test('dragging up to the top stops where the whole window is still inside the work area', () => {
+    setup({ x: 500, y: 600 });
+    h.on.get(IPC.petDrag)!(ev, { dx: 0, dy: -600 });
+    const r = win.setBounds.mock.calls.at(-1)![0] as Rect;
+    expect(r.y).toBe(0);
+    expect(r.height).toBe(PET_WIN_H);
+  });
+});
+
+describe('a move while the menu is open closes the menu first (its side would be stale)', () => {
+  const closedBeforeMove = () => {
+    const unfocus = win.setFocusable.mock.calls.findIndex((c) => c[0] === false);
+    expect(unfocus).toBeGreaterThanOrEqual(0);
+    expect(win.setFocusable.mock.invocationCallOrder[unfocus]!).toBeLessThan(win.setBounds.mock.invocationCallOrder[0]!);
+    expect(win.webContents.send).toHaveBeenCalledWith(IPC.petResync);
+  };
+  test('reset', () => {
+    setup({ x: 20, y: 600 });
+    expect(openMenu()).toEqual({ side: 'right' });
+    pet.resetPosition();
+    closedBeforeMove();
+    expect(win.setBounds).toHaveBeenCalledWith(windowRectFor(defaultPetPos(primary, size)));
+    expect(openMenu()).toEqual({ side: 'left' }); // reopened at the new spot: the new side
+  });
+  test('display change', () => {
+    setup({ x: 1500, y: 600 });
+    h.on.get(IPC.petDrag)!(ev, { dx: 0, dy: 0 });
+    openMenu();
+    win.setBounds.mockClear(); win.setFocusable.mockClear(); win.webContents.send.mockClear();
+    h.workAreas = [{ x: 0, y: 0, width: 1280, height: 680 }];
+    h.screenOn.get('display-metrics-changed')!();
+    closedBeforeMove();
+  });
 });

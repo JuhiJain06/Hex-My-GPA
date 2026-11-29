@@ -26,9 +26,16 @@ export function defaultPetPos(workArea: Rect, size: Size): Point {
   };
 }
 
+/**
+ * Keeps the pet box on `r`. Horizontally only the box must fit (the window's side margins may hang off
+ * the screen). Vertically the whole window must fit: the box stays at least PET_WIN_H - PET_H below the
+ * top, so the room above it (where the tallest menu opens) is inside the work area, not cut off, under a
+ * top taskbar or on another monitor.
+ */
 function clampInto(p: Point, r: Rect, size: Size): Point {
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, Math.max(lo, hi)));
-  return { x: clamp(p.x, r.x, r.x + r.width - size.width), y: clamp(p.y, r.y, r.y + r.height - size.height) };
+  const above = Math.max(0, PET_WIN_H - size.height);
+  return { x: clamp(p.x, r.x, r.x + r.width - size.width), y: clamp(p.y, r.y + above, r.y + r.height - size.height) };
 }
 
 /** Distance from a point to a rectangle (0 inside). */
@@ -39,8 +46,9 @@ function distance(px: number, py: number, r: Rect): number {
 }
 
 /**
- * Keeps the whole pet on one display: the one holding its center, else the nearest one. `displays`
- * are work areas (so the pet never hides under a taskbar). No displays: returned unchanged.
+ * Keeps the whole pet on one display: the one holding its center, else the nearest one, with the
+ * window's room for the menu above it on that display too (see clampInto). `displays` are work areas
+ * (so the pet never hides under a taskbar). No displays: returned unchanged.
  */
 export function clampPetPos(p: Point, displays: Rect[], size: Size): Point {
   if (displays.length === 0) return { ...p };

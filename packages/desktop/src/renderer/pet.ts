@@ -184,7 +184,9 @@ document.addEventListener('mousemove', (e) => {
   if (!dragging) hits.update(hitTest(e.clientX, e.clientY));
 });
 document.documentElement.addEventListener('mouseleave', () => { pointer = null; if (!dragging) hits.update(false); });
-buddy.on(IPC.petResync, () => resyncHit());
+// Main settled the window. If our menu is still open (main closed it to move the pet: reset or a display
+// change), close it here too; closeMenu() resyncs once main confirms.
+buddy.on(IPC.petResync, () => { if (menuOpen) void closeMenu(); else resyncHit(); });
 
 // ---- Drag (pointer deltas to main, which moves and clamps the window) or click (menu) ----
 let press: { id: number; x: number; y: number; lastX: number; lastY: number } | null = null;

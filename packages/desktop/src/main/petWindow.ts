@@ -83,6 +83,17 @@ export function createPetWindow(deps: PetDeps): PetWindow {
     w.webContents.send(IPC.petResync);
   };
 
+  /**
+   * Moves the window to the pet's (new) spot outside a drag (reset, display change). An open menu is
+   * closed first, since its side was picked for the old spot: settle() makes main's side closed and
+   * its pet:resync makes the renderer close its menu too.
+   */
+  const relocate = (w: BrowserWindow) => {
+    if (menuOpen) settle(w);
+    moveTo(w);
+    settle(w);
+  };
+
   const persist = () => {
     if (!pos) return;
     try {
@@ -128,10 +139,7 @@ export function createPetWindow(deps: PetDeps): PetWindow {
     if (!pos) return;
     pos = clampPetPos(pos, workAreas(), SIZE);
     const w = win();
-    if (!w) return;
-    moveTo(w);
-    // With the menu open, closing it (it closes on blur anyway) settles the window.
-    if (!menuOpen) settle(w);
+    if (w) relocate(w);
   };
   screen.on('display-removed', reclamp);
   screen.on('display-metrics-changed', reclamp);
@@ -155,10 +163,7 @@ export function createPetWindow(deps: PetDeps): PetWindow {
         deps.saveSettings({ ...s, pet: { ...s.pet, pos: null } });
       } catch (err) { console.error('[pet] resetting the position failed', err); }
       const w = win();
-      if (w) {
-        moveTo(w);
-        if (!menuOpen) settle(w);
-      }
+      if (w) relocate(w);
       deps.log('pet position reset');
     },
   };
