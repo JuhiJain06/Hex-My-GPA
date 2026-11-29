@@ -9,7 +9,7 @@
   <style>
     body { padding: 22px 24px; position: relative; }
     .corner { position: absolute; top: 12px; right: 14px; display: flex; gap: 6px; }
-    .corner button { padding: 5px 10px; font-size: 13px; }
+    .corner button { width: 34px; height: 30px; padding: 0; font-size: 16px; line-height: 1; }
     #buddy { display: flex; justify-content: center; width: 190px; height: 160px; margin: -6px auto 4px; }
     h1 { font-size: 20px; margin: 0 0 16px; text-align: center; }
     label { display: block; margin: 12px 0 4px; color: var(--muted); font-size: 12px; }
@@ -27,8 +27,8 @@
 </head>
 <body>
   <div class="corner">
-    <button id="stats" type="button" title="Your focus time, streak and history">&#128202; Stats</button>
-    <button id="settings" type="button" title="Open Settings">&#9881; Settings</button>
+    <button id="stats" type="button" title="Stats" aria-label="Stats">&#128202;</button>
+    <button id="settings" type="button" title="Settings" aria-label="Settings">&#9881;</button>
   </div>
   <div id="buddy"></div>
   <h1>What are you studying?</h1>
