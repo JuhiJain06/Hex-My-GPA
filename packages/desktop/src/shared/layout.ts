@@ -22,6 +22,20 @@ export const PET_BUBBLE_GAP = 8;
 export const bubbleBottom = (artH: number): number => PET_FOOT_GAP + artH + PET_BUBBLE_GAP;
 /** The pet's menu beside it (including a small gap). */
 export const PET_MENU_W = 244;
+/**
+ * The tallest the pet's menu gets: sound panel open, Resume shown, the longer extension warning
+ * shown and the Stats/Settings row (measured at 404.3 px in Chromium with the app's fonts), plus
+ * headroom. The menu is capped to this and scrolls inside if it is ever exceeded.
+ */
+export const PET_MENU_MAX_H = 440;
+/**
+ * The pet window is a fixed size and never moves or resizes when the menu opens or closes (doing
+ * that made the pet visibly jump on Windows): it permanently reserves a menu's width on both sides
+ * of the PET_W × PET_H pet box (which sits at its bottom-center) and the tallest menu's height.
+ * The reserved margins are transparent and click-through.
+ */
+export const PET_WIN_W = PET_MENU_W + PET_W + PET_MENU_W;
+export const PET_WIN_H = Math.max(PET_H, PET_MENU_MAX_H);
 
 /** Space kept free below a window's height on the primary display's work area. */
 export const SCREEN_MARGIN = 40;

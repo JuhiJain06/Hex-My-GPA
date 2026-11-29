@@ -6,9 +6,9 @@ describe('preload allow-list after the pet replaced the mini window', () => {
     expect(CHANNELS.some((c) => c.startsWith('mini:'))).toBe(false);
     expect(isChannel('mini:resize')).toBe(false);
   });
-  test('the pet channels are exactly these', () => {
+  test('the pet channels are exactly these (pet:layout is gone: the window no longer resizes for the menu)', () => {
     expect(CHANNELS.filter((c) => c.startsWith('pet:')).sort()).toEqual(
-      ['pet:drag', 'pet:dragEnd', 'pet:hit', 'pet:layout', 'pet:menu', 'pet:resetPos', 'pet:resync'].sort());
+      ['pet:drag', 'pet:dragEnd', 'pet:hit', 'pet:menu', 'pet:resetPos', 'pet:resync'].sort());
     expect(IPC.petDrag).toBe('pet:drag');
   });
   test('channel names are unique', () => expect(new Set(CHANNELS).size).toBe(CHANNELS.length));

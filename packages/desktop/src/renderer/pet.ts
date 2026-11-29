@@ -3,7 +3,7 @@ import { $, buddy, hm, IPC, onEngine, onState, type UiState } from './api';
 import { liveBuddy } from './buddy/live';
 import { FREQ_PRESETS, SoundEngine, fadeAction, normalizeChoice, shouldBeAudible } from './audio';
 import { extensionStatusText } from '../shared/labels';
-import { bubbleBottom, PET_ART_H, PET_ART_MAX_W, PET_FOOT_GAP, PET_MENU_W, PET_W } from '../shared/layout';
+import { bubbleBottom, PET_ART_H, PET_ART_MAX_W, PET_FOOT_GAP, PET_MENU_W, PET_W, PET_WIN_H } from '../shared/layout';
 import {
   HitSync, MaskCache, NoticeQueue, alphaFromRgba, bubbleText, closeOnBlur, plannedText, shouldShowExtNotice, spriteHit, type AlphaMask,
 } from '../shared/pet';
@@ -24,8 +24,12 @@ const btn = (id: string) => $<HTMLButtonElement>(id);
 const petEl = $('pet');
 const bubble = $('bubble');
 const menu = $('menu');
-// The picture stands PET_FOOT_GAP above the window's bottom (the taskbar); the bubble sits above its
-// top-center, and the menu opens right beside it. Pictures differ in size, so both follow each swap.
+// The window is a fixed size with room for the menu on both sides and above (it never moves or resizes
+// for the menu): the pet box sits PET_MENU_W in from the left, on the bottom. The picture stands
+// PET_FOOT_GAP above the window's bottom (the taskbar); the bubble sits above its top-center, and the
+// menu opens right beside it. Pictures differ in size, so both follow each swap.
+$('petBox').style.left = `${PET_MENU_W}px`;
+menu.style.maxHeight = `${PET_WIN_H}px`;
 petEl.style.bottom = `${PET_FOOT_GAP}px`;
 function fitToPicture(width: number, height: number): void {
   bubble.style.bottom = `${bubbleBottom(height)}px`;
@@ -84,10 +88,7 @@ function renderMenu(): void {
   btn('endBlock').disabled = s.phase !== 'focus';
   btn('blockingOff').disabled = !s.blockingActive;
   const paused = s.phase === 'focus' && s.pausedSince !== null;
-  if ($('resume').classList.contains('hidden') === paused) {
-    $('resume').classList.toggle('hidden', !paused);
-    if (menuOpen) void placeMenu(); // the menu changed height
-  }
+  $('resume').classList.toggle('hidden', !paused);
 }
 
 function render(): void {
@@ -111,6 +112,7 @@ btn('endBlock').addEventListener('click', () => buddy.send(IPC.blockEndEarly));
 btn('blockingOff').addEventListener('click', () => { void closeMenu(); buddy.send(IPC.windowOpen, 'bypass'); });
 btn('end').addEventListener('click', () => buddy.send(IPC.sessionEnd));
 btn('settingsBtn').addEventListener('click', () => { void closeMenu(); buddy.send(IPC.windowOpen, 'settings'); });
+btn('statsBtn').addEventListener('click', () => { void closeMenu(); buddy.send(IPC.windowOpen, 'history'); });
 btn('resume').addEventListener('click', () => buddy.send(IPC.sessionResume));
 
 // ---- Click-through: only the pet's painted pixels, the bubble and the menu catch the mouse ----
@@ -219,33 +221,23 @@ function endPress(e: PointerEvent, cancelled: boolean): void {
 petEl.addEventListener('pointerup', (e) => endPress(e, false));
 petEl.addEventListener('pointercancel', (e) => endPress(e, true));
 
-// ---- Menu: the window grows beside the pet and becomes focusable only while it is open ----
+// ---- Menu: beside the pet, level with its bottom; the window is focusable only while it is open ----
 let menuOpen = false;
 
 function applyLayout(l: PetMenuLayout | null): void {
   if (!l) return;
   document.body.classList.toggle('side-left', l.side === 'left');
   document.body.classList.toggle('side-right', l.side === 'right');
-  document.body.classList.toggle('anchor-top', l.anchor === 'top');
-  document.body.classList.toggle('anchor-bottom', l.anchor === 'bottom');
-}
-
-/** Sizes the window for the menu as it is now (closed sound panel or open). */
-async function placeMenu(): Promise<void> {
-  const size = { width: PET_MENU_W, height: Math.ceil(menu.getBoundingClientRect().height) };
-  applyLayout(await buddy.invoke<PetMenuLayout | null>(IPC.petLayout, size));
-  applyLayout(await buddy.invoke<PetMenuLayout | null>(IPC.petMenu, { open: true, ...size }));
 }
 
 async function openMenu(): Promise<void> {
   if (menuOpen) return;
   menuOpen = true;
   renderMenu();
-  menu.classList.add('measuring');
-  menu.classList.remove('hidden');
-  try { await placeMenu(); } catch (err) { console.warn('pet menu failed', err); }
+  // Main picks the side and makes the window focusable; it never moves or resizes the window.
+  try { applyLayout(await buddy.invoke<PetMenuLayout | null>(IPC.petMenu, { open: true })); } catch (err) { console.warn('pet menu failed', err); }
   if (!menuOpen) return; // closed while opening
-  menu.classList.remove('measuring');
+  menu.classList.remove('hidden');
   const first = !$('resume').classList.contains('hidden') ? btn('resume') : btn('extend').disabled ? btn('end') : btn('extend');
   first.focus();
 }
@@ -271,7 +263,6 @@ window.addEventListener('blur', () => {
 btn('soundBtn').addEventListener('click', () => {
   const open = $('soundPanel').classList.toggle('hidden') === false;
   btn('soundBtn').setAttribute('aria-expanded', String(open));
-  void placeMenu();
 });
 
 // ---- Focus sounds (this window lives for the whole session, so it hosts the audio) ----

@@ -1,8 +1,8 @@
 import { describe, test, expect } from 'vitest';
 import {
-  PET_MARGIN, clampPetPos, defaultPetPos, menuBounds, parsePetDrag, parsePetMenu, parsePetSize, restorePetPos,
+  PET_MARGIN, clampPetPos, defaultPetPos, menuSide, parsePetDrag, parsePetMenu, restorePetPos, windowRectFor,
 } from '../src/main/petPosition';
-import { PET_FOOT_GAP, PET_H, PET_W } from '../src/shared/layout';
+import { PET_FOOT_GAP, PET_H, PET_MENU_W, PET_W, PET_WIN_H, PET_WIN_W } from '../src/shared/layout';
 
 const size = { width: PET_W, height: PET_H };
 const primary = { x: 0, y: 0, width: 1920, height: 1040 }; // taskbar at the bottom (1080 - 40)
@@ -74,37 +74,47 @@ describe('restorePetPos', () => {
   });
 });
 
-describe('menuBounds', () => {
-  const X = 1920 - PET_W - 12; // default spot
-  const pet = { x: X, y: 1040 - PET_H, width: PET_W, height: PET_H };
-  test('pet on the right half: the menu opens to its left, growing upward from the pet\'s bottom', () => {
-    const r = menuBounds(pet, { width: 210, height: 300 }, primary);
-    expect(r.side).toBe('left');
-    expect(r.anchor).toBe('bottom');
-    expect(r.bounds).toEqual({ x: X - 210, y: 1040 - 300, width: PET_W + 210, height: 300 });
+describe('windowRectFor (the fixed-size window around the pet box)', () => {
+  test('reserves a menu width on both sides and the menu height above, the pet box at its bottom-center', () => {
+    expect(windowRectFor({ x: 1000, y: 800 })).toEqual({
+      x: 1000 - PET_MENU_W, y: 800 + PET_H - PET_WIN_H, width: PET_WIN_W, height: PET_WIN_H,
+    });
   });
-  test('pet on the left half: the menu opens to its right', () => {
-    const r = menuBounds({ ...pet, x: 20 }, { width: 210, height: 150 }, primary);
-    expect(r.side).toBe('right');
-    expect(r.bounds.x).toBe(20);
-    expect(r.bounds.height).toBe(PET_H); // never shorter than the pet
-  });
-  test('pet near the top: the window grows downward instead', () => {
-    const r = menuBounds({ ...pet, y: 10 }, { width: 210, height: 400 }, primary);
-    expect(r.anchor).toBe('top');
-    expect(r.bounds.y).toBe(10);
-  });
-  test('the pet itself never moves on screen', () => {
-    for (const p of [pet, { ...pet, x: 20 }, { ...pet, y: 10 }]) {
-      const r = menuBounds(p, { width: 210, height: 400 }, primary);
-      const petX = r.side === 'left' ? r.bounds.x + r.bounds.width - PET_W : r.bounds.x;
-      const petY = r.anchor === 'bottom' ? r.bounds.y + r.bounds.height - PET_H : r.bounds.y;
-      expect({ x: petX, y: petY }).toEqual({ x: p.x, y: p.y });
+  test('the pet box sits PET_MENU_W in from the left and level with the bottom', () => {
+    for (const p of [{ x: 0, y: 0 }, { x: 1572, y: 810 }, { x: -50, y: 3000 }]) {
+      const r = windowRectFor(p);
+      expect(r.x + PET_MENU_W).toBe(p.x);
+      expect(r.y + r.height).toBe(p.y + PET_H);
+      expect(r.x + r.width - PET_MENU_W - PET_W).toBe(p.x);
     }
   });
-  test('a menu taller than the work area is capped', () => {
-    const r = menuBounds(pet, { width: 210, height: 5000 }, primary);
-    expect(r.bounds.height).toBeLessThanOrEqual(primary.height);
+  test('the size never depends on the position (no resize, ever)', () => {
+    const a = windowRectFor({ x: 10, y: 20 });
+    const b = windowRectFor({ x: 1500, y: 900 });
+    expect([a.width, a.height]).toEqual([b.width, b.height]);
+  });
+  test('at the default spot the window bottom is the work-area bottom, so the feet stay 6 px above it', () => {
+    const r = windowRectFor(defaultPetPos(primary, size));
+    expect(r.y + r.height).toBe(1040);
+    expect(r.y + r.height - PET_FOOT_GAP).toBe(1040 - 6);
+  });
+});
+
+describe('menuSide', () => {
+  const X = 1920 - PET_W - 12; // default spot
+  const pet = { x: X, y: 1040 - PET_H, width: PET_W, height: PET_H };
+  test('pet on the right half: the menu opens to its left', () => {
+    expect(menuSide(pet, primary)).toBe('left');
+  });
+  test('pet on the left half: the menu opens to its right', () => {
+    expect(menuSide({ ...pet, x: 20 }, primary)).toBe('right');
+  });
+  test('measured against the pet\'s own display', () => {
+    expect(menuSide({ ...pet, x: 1950 }, right)).toBe('right');
+    expect(menuSide({ ...pet, x: 1920 + 1280 - PET_W }, right)).toBe('left');
+  });
+  test('the center exactly on the middle counts as the left half (menu to the right)', () => {
+    expect(menuSide({ ...pet, x: 960 - PET_W / 2 }, primary)).toBe('right');
   });
 });
 
@@ -118,19 +128,12 @@ describe('IPC payload parsers', () => {
     [{ dx: 5001, dy: 0 }], [{ dx: 0, dy: -5001 }], [{ dx: '1', dy: 0 }], [[1, 2]],
   ])('pet:drag rejects %j', (p) => expect(parsePetDrag(p)).toBeNull());
 
-  test('pet:menu: open with a size, or closed', () => {
+  test('pet:menu: open or closed (no size: the window never resizes for the menu)', () => {
     expect(parsePetMenu({ open: false })).toEqual({ open: false });
-    expect(parsePetMenu({ open: true, width: 210, height: 300 })).toEqual({ open: true, size: { width: 210, height: 300 } });
+    expect(parsePetMenu({ open: true })).toEqual({ open: true });
+    expect(parsePetMenu({ open: true, width: 210, height: 300 })).toEqual({ open: true }); // extra fields ignored
   });
   test.each([
-    [null], [{}], [{ open: 'yes' }], [{ open: true }], [{ open: true, width: 210 }],
-    [{ open: true, width: -1, height: 10 }], [{ open: true, width: 210, height: NaN }], [{ open: true, width: 9999, height: 10 }],
+    [null], [{}], [{ open: 'yes' }], [{ open: 1 }], ['open'], [[true]],
   ])('pet:menu rejects %j', (p) => expect(parsePetMenu(p)).toBeNull());
-
-  test('pet:layout size', () => {
-    expect(parsePetSize({ width: 210.4, height: 300.6 })).toEqual({ width: 210, height: 301 });
-    expect(parsePetSize({ width: 0, height: 300 })).toBeNull();
-    expect(parsePetSize({ width: 210, height: 3001 })).toBeNull();
-    expect(parsePetSize('x')).toBeNull();
-  });
 });

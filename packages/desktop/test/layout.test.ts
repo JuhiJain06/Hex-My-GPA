@@ -3,7 +3,8 @@ import { ANIMALS } from '@study-buddy/core';
 import { MOODS } from '@study-buddy/core';
 import { spriteSize } from '@study-buddy/core/buddy/sprite';
 import {
-  bubbleBottom, clampHeight, PET_ART_H, PET_ART_MAX_W, PET_BUBBLE_ROOM, PET_FOOT_GAP, PET_H, PET_W, SCREEN_MARGIN, stackBounds, type StackSlot,
+  bubbleBottom, clampHeight, PET_ART_H, PET_ART_MAX_W, PET_BUBBLE_ROOM, PET_FOOT_GAP, PET_H, PET_MENU_MAX_H, PET_MENU_W, PET_W, PET_WIN_H,
+  PET_WIN_W, SCREEN_MARGIN, stackBounds, type StackSlot,
 } from '../src/shared/layout';
 import { createClickArming } from '../src/shared/arming';
 import { loggingGuardUi, type GuardUi } from '../src/main/appGuard';
@@ -46,6 +47,21 @@ describe('clampHeight', () => {
     expect(PET_BUBBLE_ROOM).toBeGreaterThanOrEqual(60); // the planned-length notice with its two buttons
     expect(bubbleBottom(150)).toBe(6 + 150 + 8);
     expect(bubbleBottom(120)).toBe(6 + 120 + 8);
+  });
+});
+
+describe('the pet window reserves room for its menu (it never resizes when the menu opens)', () => {
+  test('a menu width on both sides of the pet box', () => {
+    expect(PET_MENU_W).toBe(244);
+    expect(PET_WIN_W).toBe(PET_MENU_W + PET_W + PET_MENU_W);
+  });
+  test('as tall as the tallest menu (sound panel, Resume, extension warning, Stats row), and never shorter than the pet', () => {
+    // Measured in headless Edge: 404.3 px for the tallest menu with the Stats row; the constant leaves headroom.
+    expect(PET_MENU_MAX_H).toBeGreaterThanOrEqual(405);
+    expect(PET_WIN_H).toBe(Math.max(PET_H, PET_MENU_MAX_H));
+  });
+  test('fits a small laptop work area (clampHeight would otherwise shrink the window)', () => {
+    expect(clampHeight(PET_WIN_H, 680)).toBe(PET_WIN_H);
   });
 });
 

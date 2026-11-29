@@ -40,9 +40,10 @@ export const IPC = {
   petDrag: 'pet:drag',
   /** R→M (pet only): the drag ended; main saves the position to settings.pet.pos. */
   petDragEnd: 'pet:dragEnd',
-  /** R→M invoke (pet only): where a menu of `{width, height}` would open ({@link PetMenuLayout}); no side effects. */
-  petLayout: 'pet:layout',
-  /** R→M invoke (pet only): `{open: true, width, height}` grows the window and makes it focusable; `{open: false}` undoes it. */
+  /**
+   * R→M invoke (pet only): `{open: true}` makes the window focusable and focuses it, replying which side the menu
+   * goes on ({@link PetMenuLayout}); `{open: false}` undoes it. The window never moves or resizes for the menu.
+   */
   petMenu: 'pet:menu',
   /** R→M (settings): "Reset pet position": clear settings.pet.pos and move an open pet to the default spot. */
   petResetPos: 'pet:resetPos',
@@ -88,10 +89,9 @@ export interface StartRequest {
   plannedMin: number | null;
 }
 
-/** Reply of `pet:layout` / `pet:menu`: which side the menu opens on, and which edge the window grows from. */
+/** Reply of `pet:menu` (open): which side of the pet the menu goes on (always level with the pet's bottom). */
 export interface PetMenuLayout {
   side: 'left' | 'right';
-  anchor: 'top' | 'bottom';
 }
 
 /** Payload of `checkin:answer`. */

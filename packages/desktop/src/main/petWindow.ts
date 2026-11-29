@@ -2,7 +2,7 @@ import { ipcMain, screen, type BrowserWindow, type IpcMainEvent, type IpcMainInv
 import type { PetPos, Settings } from '@study-buddy/core';
 import { IPC, type PetMenuLayout } from '../shared/ipc';
 import { PET_H, PET_W, type Rect } from '../shared/layout';
-import { clampPetPos, menuBounds, parsePetDrag, parsePetMenu, parsePetSize, restorePetPos, type Point } from './petPosition';
+import { clampPetPos, menuSide, parsePetDrag, parsePetMenu, restorePetPos, windowRectFor, type Point } from './petPosition';
 import { defineWindow, getWindow, showWindow, type ShowOptions } from './windows';
 
 /**
@@ -10,6 +10,11 @@ import { defineWindow, getWindow, showWindow, type ShowOptions } from './windows
  * and prompts) window that never takes focus except while its menu is open. Clicks pass through
  * everywhere except over the pet, its bubble and its menu: the renderer hit-tests on mousemove and
  * sends `pet:hit`. Dragging sends `pet:drag` deltas; main moves and clamps, and saves on drag end.
+ *
+ * The window is a fixed size (PET_WIN_W × PET_WIN_H) with transparent room for the menu on both sides
+ * and above, so opening or closing the menu never moves or resizes it (a move plus resize in one
+ * setBounds painted a frame at the new origin first on Windows, and the pet visibly jumped). Only the
+ * user moving the pet (drag), a reset and a display change move it, always at the same size.
  */
 
 export interface PetDeps {
@@ -28,7 +33,7 @@ export interface PetWindow {
 }
 
 export function createPetWindow(deps: PetDeps): PetWindow {
-  /** Top-left of the pet itself (the window is larger while the menu is open). */
+  /** Top-left of the pet box (what the user sees, clamps and saves); the window is derived from it. */
   let pos: Point | null = null;
   let menuOpen = false;
   const ready = new WeakSet<BrowserWindow>();
@@ -43,7 +48,11 @@ export function createPetWindow(deps: PetDeps): PetWindow {
     pos ??= restorePetPos(savedPos(), displays().map((d) => ({ id: d.id, workArea: d.workArea })), screen.getPrimaryDisplay().id, SIZE);
     return pos;
   };
-  const petRect = (): Rect => ({ ...currentPos(), ...SIZE });
+  /** The pet box on screen. */
+  const boxRect = (): Rect => ({ ...currentPos(), ...SIZE });
+  /** The whole (fixed-size) window around it. */
+  const petRect = (): Rect => windowRectFor(currentPos());
+  const moveTo = (w: BrowserWindow) => { if (!w.isDestroyed()) w.setBounds(petRect()); };
 
   defineWindow('pet', {
     html: 'pet',
@@ -62,11 +71,10 @@ export function createPetWindow(deps: PetDeps): PetWindow {
     return w && e.sender.id === w.webContents.id && (e.senderFrame?.url ?? '').startsWith('file:') ? w : null;
   };
 
-  /** Back to just the pet: closed-menu bounds, not focusable, clicks pass through. */
+  /** Menu closed: not focusable, clicks pass through. Never moves or resizes the window. */
   const settle = (w: BrowserWindow) => {
     if (w.isDestroyed()) return;
     menuOpen = false;
-    w.setBounds(petRect());
     // Hand the keyboard back (Esc leaves focus in the now non-focusable pet otherwise).
     if (w.isFocused()) w.blur();
     w.setFocusable(false);
@@ -78,15 +86,12 @@ export function createPetWindow(deps: PetDeps): PetWindow {
   const persist = () => {
     if (!pos) return;
     try {
-      const display = screen.getDisplayMatching(petRect());
+      const display = screen.getDisplayMatching(boxRect());
       const s = deps.getSettings();
       deps.saveSettings({ ...s, pet: { ...s.pet, pos: { x: pos.x, y: pos.y, displayId: display.id } } });
       deps.log('pet position saved', pos.x, pos.y, display.id);
     } catch (err) { console.error('[pet] saving the position failed', err); }
   };
-
-  const layoutFor = (size: { width: number; height: number }) =>
-    menuBounds(petRect(), size, screen.getDisplayMatching(petRect()).workArea);
 
   ipcMain.on(IPC.petHit, (e, p: unknown) => {
     const w = fromPet(e);
@@ -99,15 +104,9 @@ export function createPetWindow(deps: PetDeps): PetWindow {
     if (!w || !d || menuOpen) return;
     const cur = currentPos();
     pos = clampPetPos({ x: Math.round(cur.x + d.dx), y: Math.round(cur.y + d.dy) }, workAreas(), SIZE);
-    w.setBounds(petRect());
+    moveTo(w);
   });
   ipcMain.on(IPC.petDragEnd, (e) => { if (fromPet(e)) persist(); });
-  ipcMain.handle(IPC.petLayout, (e, p: unknown): PetMenuLayout | null => {
-    const size = parsePetSize(p);
-    if (!fromPet(e) || !size) return null;
-    const { side, anchor } = layoutFor(size);
-    return { side, anchor };
-  });
   ipcMain.handle(IPC.petMenu, (e, p: unknown): PetMenuLayout | null => {
     const w = fromPet(e);
     const m = parsePetMenu(p);
@@ -116,12 +115,12 @@ export function createPetWindow(deps: PetDeps): PetWindow {
       settle(w);
       return null;
     }
-    const l = layoutFor(m.size);
+    // No setBounds: the window already has room for the menu on either side.
+    const side = menuSide(boxRect(), screen.getDisplayMatching(boxRect()).workArea);
     menuOpen = true;
-    w.setBounds(l.bounds);
     w.setFocusable(true);
     w.focus();
-    return { side: l.side, anchor: l.anchor };
+    return { side };
   });
 
   // A display unplugged or rescaled: keep the pet on screen.
@@ -129,8 +128,10 @@ export function createPetWindow(deps: PetDeps): PetWindow {
     if (!pos) return;
     pos = clampPetPos(pos, workAreas(), SIZE);
     const w = win();
-    // With the menu open the window is resized when it closes (it closes on blur anyway).
-    if (w && !menuOpen) settle(w);
+    if (!w) return;
+    moveTo(w);
+    // With the menu open, closing it (it closes on blur anyway) settles the window.
+    if (!menuOpen) settle(w);
   };
   screen.on('display-removed', reclamp);
   screen.on('display-metrics-changed', reclamp);
@@ -154,7 +155,10 @@ export function createPetWindow(deps: PetDeps): PetWindow {
         deps.saveSettings({ ...s, pet: { ...s.pet, pos: null } });
       } catch (err) { console.error('[pet] resetting the position failed', err); }
       const w = win();
-      if (w && !menuOpen) settle(w);
+      if (w) {
+        moveTo(w);
+        if (!menuOpen) settle(w);
+      }
       deps.log('pet position reset');
     },
   };

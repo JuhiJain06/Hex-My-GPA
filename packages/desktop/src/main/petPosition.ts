@@ -4,22 +4,20 @@
  */
 import type { PetPos } from '@study-buddy/core';
 import type { PetMenuLayout } from '../shared/ipc';
-import type { Rect } from '../shared/layout';
+import { PET_H, PET_MENU_W, PET_WIN_H, PET_WIN_W, type Rect } from '../shared/layout';
 
 export interface Point { x: number; y: number }
 export interface Size { width: number; height: number }
 
-/** Gap between the pet window and the work area's right edge at its default spot. */
+/** Gap between the pet box and the work area's right edge at its default spot. */
 export const PET_MARGIN = 12;
 /** Largest drag step accepted from the renderer (one pointer move). */
 export const MAX_DRAG = 5000;
-/** Largest menu the renderer may ask room for. */
-const MAX_MENU = { width: 600, height: 3000 } as const;
 
 /**
- * Bottom-right of the work area, 12 px from its right edge, with the window's bottom on the work
- * area's bottom: the pet stands on a bottom taskbar (work areas exclude it), its feet PET_FOOT_GAP
- * above it (the renderer places the art that far up in the window).
+ * Bottom-right of the work area, 12 px from its right edge, with the pet box's (and so the window's)
+ * bottom on the work area's bottom: the pet stands on a bottom taskbar (work areas exclude it), its
+ * feet PET_FOOT_GAP above it (the renderer places the art that far up in the window).
  */
 export function defaultPetPos(workArea: Rect, size: Size): Point {
   return {
@@ -71,24 +69,17 @@ export function restorePetPos(saved: PetPos | null, displays: DisplayInfo[], pri
 }
 
 /**
- * The window bounds while the menu is open: the menu goes on the roomier side of the pet (left when
- * the pet is on the right half of its display), and the window grows up from the pet's bottom
- * (down from its top when there is no room above). The pet itself never moves on screen.
+ * The pet window's bounds for a pet box whose top-left is `pos`: the fixed-size window (PET_WIN_W ×
+ * PET_WIN_H) with the box PET_MENU_W in from its left and level with its bottom. `pos` is what is
+ * clamped and saved; the window's transparent margins may hang past the screen edges.
  */
-export function menuBounds(pet: Rect, menu: Size, workArea: Rect): PetMenuLayout & { bounds: Rect } {
-  const side: PetMenuLayout['side'] = pet.x + pet.width / 2 > workArea.x + workArea.width / 2 ? 'left' : 'right';
-  const height = Math.min(Math.max(pet.height, menu.height), Math.max(pet.height, workArea.height));
-  const anchor: PetMenuLayout['anchor'] = pet.y + pet.height - height >= workArea.y ? 'bottom' : 'top';
-  return {
-    side,
-    anchor,
-    bounds: {
-      x: side === 'left' ? pet.x - menu.width : pet.x,
-      y: anchor === 'bottom' ? pet.y + pet.height - height : pet.y,
-      width: pet.width + menu.width,
-      height,
-    },
-  };
+export function windowRectFor(pos: Point): Rect {
+  return { x: pos.x - PET_MENU_W, y: pos.y + PET_H - PET_WIN_H, width: PET_WIN_W, height: PET_WIN_H };
+}
+
+/** Which side of the pet its menu opens on: left when the pet's center is on the right half of its display. */
+export function menuSide(pet: Rect, workArea: Rect): PetMenuLayout['side'] {
+  return pet.x + pet.width / 2 > workArea.x + workArea.width / 2 ? 'left' : 'right';
 }
 
 // ---- IPC payloads from the pet renderer (validated before main acts on them) ----
@@ -103,17 +94,8 @@ export function parsePetDrag(p: unknown): { dx: number; dy: number } | null {
   return { dx: p.dx, dy: p.dy };
 }
 
-/** `pet:layout`: the menu's size, rounded; positive and not absurd. */
-export function parsePetSize(p: unknown): Size | null {
-  if (!isObj(p) || !finite(p.width) || !finite(p.height)) return null;
-  if (p.width <= 0 || p.height <= 0 || p.width > MAX_MENU.width || p.height > MAX_MENU.height) return null;
-  return { width: Math.round(p.width), height: Math.round(p.height) };
-}
-
-/** `pet:menu`: `{open: false}` or `{open: true, width, height}`. */
-export function parsePetMenu(p: unknown): { open: false } | { open: true; size: Size } | null {
+/** `pet:menu`: `{open: boolean}` (any other fields, such as an old renderer's menu size, are ignored). */
+export function parsePetMenu(p: unknown): { open: boolean } | null {
   if (!isObj(p) || typeof p.open !== 'boolean') return null;
-  if (!p.open) return { open: false };
-  const size = parsePetSize(p);
-  return size ? { open: true, size } : null;
+  return { open: p.open };
 }
