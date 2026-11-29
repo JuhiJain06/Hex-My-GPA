@@ -45,3 +45,5 @@ $<HTMLFormElement>('form').addEventListener('submit', async (ev) => {
     error.textContent = 'Could not start the session. Please try again.';
   }
 });
+
+$<HTMLButtonElement>('settings').addEventListener('click', () => buddy.send(IPC.windowOpen, 'settings'));

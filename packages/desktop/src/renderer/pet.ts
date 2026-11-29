@@ -110,6 +110,7 @@ btn('extend').addEventListener('click', () => buddy.send(IPC.blockExtend));
 btn('endBlock').addEventListener('click', () => buddy.send(IPC.blockEndEarly));
 btn('blockingOff').addEventListener('click', () => { void closeMenu(); buddy.send(IPC.windowOpen, 'bypass'); });
 btn('end').addEventListener('click', () => buddy.send(IPC.sessionEnd));
+btn('settingsBtn').addEventListener('click', () => { void closeMenu(); buddy.send(IPC.windowOpen, 'settings'); });
 btn('resume').addEventListener('click', () => buddy.send(IPC.sessionResume));
 
 // ---- Click-through: only the pet's painted pixels, the bubble and the menu catch the mouse ----
