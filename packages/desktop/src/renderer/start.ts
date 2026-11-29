@@ -47,3 +47,4 @@ $<HTMLFormElement>('form').addEventListener('submit', async (ev) => {
 });
 
 $<HTMLButtonElement>('settings').addEventListener('click', () => buddy.send(IPC.windowOpen, 'settings'));
+$<HTMLButtonElement>('stats').addEventListener('click', () => buddy.send(IPC.windowOpen, 'history'));
